@@ -1,0 +1,32 @@
+# ---- Dados brutos (microdados ENEM ~1.7 GB cada) — NUNCA versionar ----
+data/
+microdados_enem_2023/
+*.csv
+# exceções: tabelas leves de resultado da EDA podem ser versionadas
+!fase2-compreensao/outputs/tabelas/*.csv
+
+# ---- Saídas pesadas do ETL ----
+fase3-preparacao/outputs/dados_preparados/*.parquet
+
+# ---- Ambientes Python ----
+venv/
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# ---- LaTeX (arquivos auxiliares de compilação) ----
+*.aux
+*.log
+*.out
+*.synctex.gz
+*.toc
+*.fls
+*.fdb_latexmk
+*.bbl
+*.blg
+
+# ---- Diversos ----
+.DS_Store
+*.bak
+scratchpad/

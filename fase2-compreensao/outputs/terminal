@@ -1,0 +1,52 @@
+EDA Fase 2 - ENEM 2023
+arquivo : /home/lucas/Estudos/SEM_7/Coleta/T2P2/microdados_enem_2023/DADOS/MICRODADOS_ENEM_2023.csv
+colunas : 15 (usecols)
+chunk   : 500,000 linhas
+
+
+=== 1a passada: varredura completa (contagem de problemas) ===
+  chunk  1: 500,000 registros lidos
+  chunk  2: 1,000,000 registros lidos
+  chunk  3: 1,500,000 registros lidos
+  chunk  4: 2,000,000 registros lidos
+  chunk  5: 2,500,000 registros lidos
+  chunk  6: 3,000,000 registros lidos
+  chunk  7: 3,500,000 registros lidos
+  chunk  8: 3,933,955 registros lidos
+
+Total de registros: 3,933,955
+Presentes em todas as 4 objetivas: 2,678,264 (68.08%)
+
+=== 2a etapa: subconjunto de candidatos validos (presentes) ===
+  chunk  1: +370,141 validos
+  chunk  2: +366,822 validos
+  chunk  3: +354,952 validos
+  chunk  4: +353,899 validos
+  chunk  5: +358,736 validos
+  chunk  6: +335,000 validos
+  chunk  7: +307,730 validos
+  chunk  8: +230,984 validos
+Total de candidatos validos: 2,678,264
+
+Estatisticas descritivas (notas):
+       NU_NOTA_CN  NU_NOTA_CH  NU_NOTA_LC  NU_NOTA_MT  NU_NOTA_REDACAO
+count  2678264.00  2678264.00  2678264.00  2678264.00       2678264.00
+mean       495.91      526.20      520.30      534.03           626.60
+std         87.78       86.81       74.12      131.53           209.03
+min          0.00        0.00        0.00        0.00             0.00
+25%        440.60      471.20      473.70      431.40           520.00
+50%        494.00      532.90      524.90      523.80           620.00
+75%        551.30      586.90      571.80      630.30           780.00
+max        868.40      823.00      820.80      958.60          1000.00
+
+Correlacao da media_geral com indicadores socioeconomicos:
+renda_media         0.395
+renda_per_capita    0.377
+esc_pai             0.366
+esc_mae             0.353
+esc_pais_max        0.373
+
+=== Gerando graficos ===
+Graficos salvos em outputs/figuras/
+
+=== Concluido. Veja outputs/tabelas e outputs/figuras ===
