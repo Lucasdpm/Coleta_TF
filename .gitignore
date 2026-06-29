@@ -25,6 +25,7 @@ __pycache__/
 *.fdb_latexmk
 *.bbl
 *.blg
+*.xdv
 
 # ---- Diversos ----
 .DS_Store
