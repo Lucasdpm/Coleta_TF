@@ -232,51 +232,113 @@ Para a Fase 3, planejamos as seguintes etapas de limpeza e integração:
 % ----------------------------------------------------------------------------
 % Fase 3
 % ----------------------------------------------------------------------------
-\fasehead{Fase 3 - Preparação dos Dados e Resultados}
+\fasehead{Fase 3 - Preparação, Análise e Resultados}
 
-\section{Preparação dos dados}
+\section{Introdução}
 
-Nesta etapa final colocamos em prática o backlog definido na Fase 2. Toda a preparação
-foi implementada no script \texttt{etl.py}, que lê o CSV bruto em blocos de \num{500000}
-linhas (\texttt{chunksize}) carregando apenas as colunas do escopo --- a mesma estratégia
-de leitura em \emph{chunks} adotada na fase anterior para não estourar a memória das
-máquinas. Cada bloco passa pelo filtro de validade e pelas transformações, e ao final
-consolidamos duas bases otimizadas em \texttt{outputs/dados\_preparados/}.
+Este documento é a versão final do relatório CRISP-DM do projeto, reunindo as três fases.
+A pergunta de pesquisa, definida na Fase 1, é: \textbf{como a renda familiar e o nível de
+escolaridade dos pais impactam o desempenho dos candidatos nas provas do ENEM?} O tema é
+relevante porque permite evidenciar (ou não) uma desigualdade no processo de avaliação do
+ensino, apontando a eventual necessidade de políticas voltadas a famílias de baixa renda
+--- um objetivo alinhado ao caráter extensionista da disciplina.
 
-O ponto de partida foi separar quem realmente fez a prova. Aplicando o filtro de presença,
-dos \textbf{\num{3933955}} registros brutos descartamos \textbf{\num{1255691} (31,92\%)}
-candidatos que faltaram ou foram eliminados em alguma prova, restando \textbf{\num{2678264}
-candidatos válidos (68,08\%)}. Foi sobre essa base que executamos a engenharia de variáveis
-planejada:
+O \textbf{objetivo geral} é analisar e quantificar a correlação entre indicadores
+socioeconômicos dos candidatos e seu desempenho. Como \textbf{objetivos específicos},
+realizamos a limpeza e a normalização dos dados (convertendo respostas categóricas do
+questionário socioeconômico em valores numéricos), isolamos apenas os candidatos válidos
+(presentes nas provas) e comparamos o desempenho entre diferentes faixas de renda e níveis
+de escolaridade, apresentando os resultados em um dashboard interativo.
+
+\section{Anexo dos relatórios das Fases 1 e 2}
+
+Os relatórios completos das etapas anteriores --- \emph{Fase 1: Compreensão do Negócio} e
+\emph{Fase 2: Compreensão dos Dados} --- constam nas seções iniciais deste mesmo documento
+(páginas anteriores) e servem de base para a preparação descrita a seguir. Em resumo, a
+Fase 1 definiu a questão de pesquisa e a base escolhida (microdados do ENEM 2023) e a
+Fase 2 fez a análise exploratória, identificou os problemas dos dados (ausências em massa,
+notas nulas, anomalias de redação, \texttt{TP\_ESCOLA} majoritariamente vazia) e produziu o
+\emph{backlog} de preparação que executamos agora.
+
+\section{Descrição da etapa de preparação dos dados}
+
+Toda a preparação foi implementada no script \texttt{etl.py}, que lê o CSV bruto em blocos
+de \num{500000} linhas (\texttt{chunksize}) carregando apenas as colunas do escopo --- a
+mesma estratégia de leitura em \emph{chunks} da Fase 2, para não estourar a memória. Cada
+bloco passa pelo filtro de validade e pelas transformações, e ao final consolidamos duas
+bases em \texttt{outputs/dados\_preparados/}.
+
+\textbf{Limpeza e filtro de validade.} O primeiro passo foi separar quem realmente fez a
+prova. Aplicando o filtro de presença sobre as quatro provas objetivas
+(\texttt{TP\_PRESENCA\_*} igual a 0, faltou, ou 2, eliminado), dos \textbf{\num{3933955}}
+registros brutos descartamos \textbf{\num{1255691} (31,92\%)} candidatos, restando
+\textbf{\num{2678264} válidos (68,08\%)}. Na prática, esse filtro também eliminou todas as
+notas nulas: na base final \emph{não há} valores faltantes em nenhuma das cinco notas.
+Cabe uma ressalva honesta: o filtro é apenas de presença; \textbf{não} chegamos a separar,
+por motivo, as redações com nota zero (\texttt{TP\_STATUS\_REDACAO}), que era um item
+previsto no planejamento da Fase 2. Assim, permanecem na base cerca de \num{93149}
+candidatos (3,5\%) presentes que zeraram a redação, cuja \texttt{media\_geral} inclui esse
+zero --- uma limitação assumida (ver §\ref{sec:limitacoes}).
+
+\textbf{Criação de variáveis (engenharia de \emph{features}).} Sobre a base válida geramos:
 
 \begin{enumerate}[leftmargin=1.8em]
-  \item \textbf{Renda numérica:} cada faixa de \texttt{Q006} (A--Q) virou o ponto médio
-        salarial correspondente (\texttt{renda\_media}). Mantivemos a limitação já antecipada
-        na Fase 2: a faixa A (nenhuma renda) recebe R\$~0, então a renda \emph{per capita}
-        dela também fica em zero.
-  \item \textbf{Renda \emph{per capita}:} dividimos a \texttt{renda\_media} pela variável
-        \texttt{Q005} (pessoas na residência), estimando melhor o poder aquisitivo real do
-        que a renda bruta isolada.
-  \item \textbf{Escolaridade ordinal:} mapeamos \texttt{Q001}/\texttt{Q002} (A--G) para uma
-        escala 0--6 e tratamos ``H -- Não sei'' como ausente, conforme o planejado.
-  \item \textbf{Indicadores de apoio:} criamos \texttt{tem\_internet} (Q025),
-        \texttt{tipo\_escola} (\texttt{TP\_ESCOLA}, pública/privada) e a \texttt{media\_geral}
-        (média das cinco notas), preservando também as cinco notas por área.
+  \item \texttt{renda\_media}: cada faixa de \texttt{Q006} (A--Q) convertida no ponto médio
+        salarial da faixa.
+  \item \texttt{renda\_per\_capita}: \texttt{renda\_media} dividida por \texttt{Q005}
+        (pessoas na residência), estimando o poder aquisitivo real.
+  \item \texttt{esc\_pai} e \texttt{esc\_mae}: \texttt{Q001}/\texttt{Q002} (A--G) mapeadas
+        para escala ordinal 0--6, com ``H -- Não sei'' tratado como ausente (o que gera
+        9,3\% de nulos em \texttt{esc\_pai} e 2,9\% em \texttt{esc\_mae}).
+  \item \texttt{tem\_internet} (\texttt{Q025}), \texttt{tipo\_escola} (\texttt{TP\_ESCOLA}:
+        pública/privada; ``Não respondeu'' vira ausente) e \texttt{media\_geral} (média das
+        cinco notas). As cinco notas por área também foram preservadas.
 \end{enumerate}
 
-A primeira saída, \texttt{candidatos\_validos\_fase3.parquet}, é a base analítica usada no
-dashboard; a segunda, \texttt{taxa\_abstencao\_renda.csv}, guarda o agregado de abstenção por
-faixa de renda (calculado ainda sobre a base completa, antes do filtro, porque ali a
-ausência \emph{é} o dado de interesse). Optamos pelo formato Parquet por ser colunar e
-comprimido: a base final ocupa cerca de \textbf{112~MB} em memória e abre quase
-instantaneamente no \texttt{app.py}.
+\textbf{Ferramentas utilizadas.} O projeto foi feito inteiramente em \textbf{Python 3.13}:
+\texttt{pandas} e \texttt{numpy} (processamento), \texttt{pyarrow} (Parquet),
+\texttt{matplotlib}/\texttt{seaborn} (figuras do relatório) e \texttt{Streamlit} +
+\texttt{Plotly} (dashboard interativo). O relatório foi escrito em LaTeX (XeLaTeX). Não
+utilizamos Power BI nem Tableau; optamos por um dashboard em código para manter tudo
+reprodutível no mesmo repositório.
 
-\section{Resultados}
+\textbf{Dataset final e melhorias em relação ao original.} A saída principal é
+\texttt{candidatos\_validos\_fase3.parquet}, com \textbf{14 colunas} e \num{2678264} linhas.
+Em relação ao CSV original (76 colunas, 1,69~GB, Latin-1), a base preparada é bem mais
+enxuta: escopo focado nas variáveis da pergunta, tipos otimizados e formato \textbf{Parquet}
+(colunar e comprimido), ocupando cerca de \textbf{112~MB} em memória e abrindo quase
+instantaneamente. A segunda saída, \texttt{taxa\_abstencao\_renda.csv}, guarda o agregado
+de abstenção por faixa de renda, calculado sobre a base completa (antes do filtro), porque
+ali a ausência \emph{é} o dado de interesse. Vale registrar que usamos uma \textbf{fonte
+única} (ENEM 2023); não houve integração de outras bases.
+
+\textbf{Visualizações e dashboard.} Os resultados são explorados em um dashboard Streamlit
+com KPIs no topo e \textbf{filtros globais} (estado, faixa de renda, internet, tipo de
+escola) que recortam todas as abas de uma vez. São oito abas: Mapa de Desempenho,
+Correlação, Taxa de Abstenção, Escolaridade dos Pais, Exclusão Digital, Renda \emph{per
+capita}, Pública × Privada e Notas por Área. As Figuras~\ref{fig:dash1} e~\ref{fig:dash2}
+mostram capturas de tela reais do painel.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{dash_overview.png}
+\caption{Visão geral do dashboard: filtros, KPIs e o mapa de desempenho por estado.}
+\label{fig:dash1}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{dash_correlacao.png}
+\caption{Aba de Correlação do dashboard, com a matriz de Pearson entre os indicadores.}
+\label{fig:dash2}
+\end{figure}
+
+\section{Discussão dos resultados}
 
 Com a base limpa, voltamos à pergunta de pesquisa e quantificamos a relação entre os
 indicadores socioeconômicos e o desempenho. As correlações de Pearson (Tabela~\ref{tab:corr})
-confirmam o que a EDA da Fase 2 já sugeria: uma relação \textbf{positiva e moderada} em
-todas as áreas.
+confirmam o que a EDA da Fase 2 sugeria: uma relação \textbf{positiva e moderada} em todas
+as áreas.
 
 \begin{table}[H]
 \centering
@@ -300,31 +362,26 @@ Redação              & 0,265 & 0,245 & 0,266 & 0,268 \\
 
 \textbf{Quantificação da relação.} A média geral tem correlação \textbf{0,40} com a renda
 média, \textbf{0,38} com a renda \emph{per capita}, \textbf{0,37} com a escolaridade do pai
-e \textbf{0,35} com a da mãe (Figura~\ref{fig:corr}). São valores moderados, mas
-consistentes: renda e escolaridade dos pais aparecem, inclusive, fortemente
-correlacionadas entre si, o que indica que se trata de um mesmo eixo de vantagem
-socioeconômica e não de fatores independentes.
+e \textbf{0,35} com a da mãe. São valores moderados, mas consistentes; além disso, renda e
+escolaridade dos pais aparecem fortemente correlacionadas entre si (0,90 entre renda média
+e \emph{per capita}; 0,61 entre escolaridade do pai e da mãe), o que indica um mesmo eixo de
+vantagem socioeconômica, e não fatores independentes.
 
-\begin{figure}[H]
-\centering
-\includegraphics[width=0.60\textwidth]{fase3_correlacao.png}
-\caption{Matriz de correlação entre indicadores socioeconômicos e desempenho.}
-\label{fig:corr}
-\end{figure}
-
-\textbf{Sensibilidade por área.} O efeito da renda não é uniforme entre as provas: a
-\textbf{Matemática} é a área mais sensível à renda (0,40) e a \textbf{Redação} a menos
-sensível (0,27), embora todas cresçam de forma consistente da faixa A para a Q. Uma
+\textbf{Sensibilidade por área.} O efeito da renda não é uniforme entre as provas
+(Figura~\ref{fig:area}): a \textbf{Matemática} é a área mais sensível à renda (0,40) e a
+\textbf{Redação} a menos sensível (0,27), embora todas cresçam da faixa A para a Q. Uma
 leitura possível é que disciplinas mais dependentes de trajetória escolar contínua
 amplificam a vantagem socioeconômica, enquanto a redação, mais ligada a repertório geral,
 dilui um pouco esse efeito.
 
-\textbf{Tipo de escola como controle.} Recuperando o grupo de controle da Fase 2, mesmo
-\emph{dentro} de uma mesma faixa de renda os candidatos de \textbf{escola privada superam
-os de escola pública em praticamente todas as faixas} (Figura~\ref{fig:escola3}). Isso
-sugere um efeito próprio do tipo de escola, que se soma à renda. Reforçamos a ressalva já
-levantada: a comparação usa apenas os \textbf{35,6\%} de candidatos que informaram a
-\texttt{TP\_ESCOLA}, então vale como recorte complementar, não como amostra principal.
+\textbf{Tipo de escola como controle.} Mesmo \emph{dentro} de uma mesma faixa de renda, os
+candidatos de \textbf{escola privada superam os de escola pública em todas as faixas}
+(Figura~\ref{fig:escola3}) --- na faixa A a diferença chega a cerca de 90 pontos. Isso
+sugere um efeito próprio do tipo de escola, somado à renda. Ressalva importante: entre os
+candidatos válidos, apenas \textbf{39,2\%} informaram a \texttt{TP\_ESCOLA} (os demais
+marcaram ``Não respondeu''); considerando toda a base bruta, o índice de resposta é ainda
+menor (35,6\%). Por isso, tratamos essa comparação como recorte complementar, não como
+amostra principal.
 
 \begin{figure}[H]
 \centering
@@ -342,43 +399,65 @@ levantada: a comparação usa apenas os \textbf{35,6\%} de candidatos que inform
 \end{minipage}
 \end{figure}
 
-\textbf{Abstenção.} Por fim, a taxa de abstenção é \textbf{sistematicamente maior nas
-faixas de renda mais baixas}. É um resultado importante porque mostra que a desigualdade
-aparece antes mesmo da nota --- na própria chance de comparecer à prova ---, e foi
-justamente para preservar esse recorte que mantivemos a base de abstenção separada da base
-de válidos.
+\textbf{Abstenção.} A taxa de abstenção é maior nas faixas de renda mais baixas: cai de
+cerca de \textbf{42\%} na faixa A para a casa dos \textbf{16--18\%} nas faixas mais altas
+(com uma leve alta na faixa Q, então não é estritamente monotônica). A abstenção geral é de
+31,9\%. É um resultado importante porque mostra que a desigualdade aparece antes mesmo da
+nota --- na própria chance de comparecer à prova.
 
-\section{Visualizações e dashboard}
+\textbf{Relação com políticas públicas.} O gradiente socioeconômico observado é coerente
+com o debate sobre desigualdade educacional no Brasil e ajuda a justificar políticas de
+ação afirmativa e de acesso ao ensino superior (como cotas, ProUni e FIES), além de
+reforçar a importância de ampliar o acesso à internet e a permanência escolar --- fatores
+que aparecem associados a notas mais altas nos nossos cruzamentos.
 
-Para apresentar os resultados de forma interativa, desenvolvemos um dashboard em
-\textbf{Streamlit} (\texttt{app.py}). Ele traz indicadores-chave (KPIs) no topo --- número
-de candidatos válidos, média geral, correlação renda$\leftrightarrow$nota e taxa de
-abstenção --- e \textbf{filtros globais} na barra lateral (estado, faixa de renda, acesso à
-internet e tipo de escola) que recortam todas as visualizações de uma vez. O conteúdo está
-dividido em oito abas: Mapa de Desempenho, Correlação, Taxa de Abstenção, Escolaridade dos
-Pais, Exclusão Digital, Renda \emph{per capita}, Pública × Privada e Notas por Área.
+\section{Limitações e desafios}
+\label{sec:limitacoes}
 
-Os gráficos foram feitos com Plotly e, por rodarem sobre 2,68 milhões de registros, usam
-pré-agregação e amostragem para não pesar no navegador; o mapa coroplético usa um GeoJSON
-local dos estados, dispensando conexão externa durante a apresentação. O painel sobe com o
-comando \texttt{streamlit run fase3-preparacao/scripts/app.py}.
+\begin{itemize}[leftmargin=1.6em]
+  \item \textbf{Correlação não é causalidade:} os coeficientes indicam associação, não
+        efeito causal isolado de cada fator.
+  \item \textbf{Renda aproximada:} usamos o ponto médio de cada faixa de \texttt{Q006}; as
+        faixas A e Q são abertas e a renda \emph{per capita} da faixa A fica em zero.
+  \item \textbf{Tipo de escola:} 60,8\% dos válidos não informaram \texttt{TP\_ESCOLA},
+        limitando a comparação pública × privada.
+  \item \textbf{Escolaridade do pai:} ``H -- Não sei'' (9,3\%) foi removido, assimetria em
+        relação à da mãe (2,9\%) que pode enviesar levemente a leitura.
+  \item \textbf{Redação:} não separamos os zeros de redação por motivo
+        (\texttt{TP\_STATUS\_REDACAO}); candidatos presentes que zeraram permanecem na base.
+  \item \textbf{Escopo analítico:} a análise é descritiva e correlacional; não construímos
+        um modelo preditivo nem integramos outras bases.
+\end{itemize}
 
-\section{Discussão e conclusão}
+\section{Conclusões}
 
-Juntando tudo, os dados \textbf{confirmam a hipótese da pergunta de pesquisa}: a renda
-familiar e a escolaridade dos pais têm relação positiva e moderada com o desempenho no
-ENEM 2023. O efeito é maior em Matemática e menor na Redação, e não desaparece quando
-controlamos pelo tipo de escola --- pelo contrário, escola privada e renda alta se somam.
-Some-se a isso a maior abstenção entre os mais pobres, e fica claro que a desigualdade
-socioeconômica se manifesta em duas frentes: tanto no acesso à prova quanto na nota
-obtida por quem comparece.
+Os dados \textbf{confirmam a hipótese da pergunta de pesquisa}: renda familiar e escolaridade
+dos pais têm relação positiva e moderada com o desempenho no ENEM 2023. O efeito é maior em
+Matemática e menor na Redação e não desaparece ao controlar pelo tipo de escola --- pelo
+contrário, escola privada e renda alta se somam. Junto à maior abstenção entre os mais
+pobres, fica claro que a desigualdade socioeconômica se manifesta em duas frentes: no acesso
+à prova e na nota de quem comparece. Isso sustenta a relevância de políticas voltadas a
+famílias de baixa renda, coerente com o propósito extensionista do projeto.
 
-Vale lembrar que correlação não é causalidade e que parte das variáveis tem limitações
-(faixas de renda aproximadas pelo ponto médio, 64\% sem informar o tipo de escola, ``Não
-sei'' na escolaridade do pai). Ainda assim, a consistência dos padrões em milhões de
-registros sustenta a relevância da questão e aponta para a necessidade de políticas
-voltadas a famílias de baixa renda --- objetivo extensionista que motivou o projeto desde
-a Fase 1.
+Como \textbf{caminhos de continuidade}, o trabalho pode evoluir para: (i) um modelo
+preditivo/explicativo (por exemplo, regressão) que isole o peso de cada fator; (ii) o
+tratamento dedicado dos zeros de redação por \texttt{TP\_STATUS\_REDACAO}; (iii) a
+integração com outras bases (Censo Escolar, INSE, indicadores municipais) para enriquecer o
+contexto; e (iv) a comparação entre anos, quando houver base com chave de ligação novamente.
+
+\section{Referências}
+
+\begin{itemize}[leftmargin=1.6em]
+  \item INEP --- Instituto Nacional de Estudos e Pesquisas Educacionais Anísio Teixeira.
+        \emph{Microdados do ENEM 2023}. Brasília: INEP, 2024. Disponível em:
+        \url{https://www.gov.br/inep/pt-br/acesso-a-informacao/dados-abertos/microdados/enem}.
+        Acesso em: jun. 2026.
+  \item INEP. \emph{Dicionário de Variáveis dos Microdados do ENEM 2023}. Brasília: INEP,
+        2024.
+  \item Ferramentas: bibliotecas de código aberto \texttt{pandas}, \texttt{numpy},
+        \texttt{pyarrow}, \texttt{matplotlib}, \texttt{seaborn}, \texttt{Streamlit} e
+        \texttt{Plotly} (documentação oficial de cada projeto).
+\end{itemize}
 
 \medskip
 \noindent\emph{Reprodutibilidade: todo o código está em repositório aberto no GitHub,
@@ -396,6 +475,11 @@ ser baixados do INEP.}
 % ----------------------------------------------------------------------------
 \fasehead{Relatórios Individuais de Participação --- Fase 3}
 
+\noindent\textbf{Identificação.} Projeto Extensionista --- Análise dos Microdados do ENEM
+2023. Grupo: Bernardo Silva Alves, Guilherme Bohm e Lucas Matos. Fase do relatório: 3
+(Preparação, Análise e Resultados).
+
+\bigskip
 {\large\bfseries Lucas Matos}\par\smallskip
 \textbf{Contribuição Pessoal.} Mantivemos o esquema das fases anteriores: ficamos em
 chamada o tempo todo, dividindo a tela e decidindo cada passo juntos. Nesta etapa peguei
