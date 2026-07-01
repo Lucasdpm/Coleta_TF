@@ -236,109 +236,59 @@ Para a Fase 3, planejamos as seguintes etapas de limpeza e integração:
 
 \section{Introdução}
 
-Este documento é a versão final do relatório CRISP-DM do projeto, reunindo as três fases.
-A pergunta de pesquisa, definida na Fase 1, é: \textbf{como a renda familiar e o nível de
-escolaridade dos pais impactam o desempenho dos candidatos nas provas do ENEM?} O tema é
-relevante porque permite evidenciar (ou não) uma desigualdade no processo de avaliação do
-ensino, apontando a eventual necessidade de políticas voltadas a famílias de baixa renda
---- um objetivo alinhado ao caráter extensionista da disciplina.
-
-O \textbf{objetivo geral} é analisar e quantificar a correlação entre indicadores
-socioeconômicos dos candidatos e seu desempenho. Como \textbf{objetivos específicos},
-realizamos a limpeza e a normalização dos dados (convertendo respostas categóricas do
-questionário socioeconômico em valores numéricos), isolamos apenas os candidatos válidos
-(presentes nas provas) e comparamos o desempenho entre diferentes faixas de renda e níveis
-de escolaridade, apresentando os resultados em um dashboard interativo.
+Esta é a versão final do relatório, reunindo as três fases. A pergunta de pesquisa,
+definida na Fase 1, é como a renda familiar e a escolaridade dos pais impactam o desempenho
+dos candidatos no ENEM. Nesta etapa colocamos em prática o planejamento da Fase 2: limpamos
+e normalizamos os dados, isolamos os candidatos válidos e comparamos o desempenho por faixa
+de renda e nível de escolaridade, apresentando os resultados em um dashboard interativo.
 
 \section{Anexo dos relatórios das Fases 1 e 2}
 
-Os relatórios completos das etapas anteriores --- \emph{Fase 1: Compreensão do Negócio} e
-\emph{Fase 2: Compreensão dos Dados} --- constam nas seções iniciais deste mesmo documento
-(páginas anteriores) e servem de base para a preparação descrita a seguir. Em resumo, a
-Fase 1 definiu a questão de pesquisa e a base escolhida (microdados do ENEM 2023) e a
-Fase 2 fez a análise exploratória, identificou os problemas dos dados (ausências em massa,
-notas nulas, anomalias de redação, \texttt{TP\_ESCOLA} majoritariamente vazia) e produziu o
-\emph{backlog} de preparação que executamos agora.
+Os relatórios das Fases 1 e 2 constam nas seções anteriores deste documento e são a base da
+preparação descrita a seguir. Em resumo, a Fase 1 definiu a questão de pesquisa e a base
+(microdados do ENEM 2023), e a Fase 2 fez a análise exploratória, apontou os problemas dos
+dados e definiu o \emph{backlog} de preparação que executamos agora.
 
 \section{Descrição da etapa de preparação dos dados}
 
-Toda a preparação foi implementada no script \texttt{etl.py}, que lê o CSV bruto em blocos
-de \num{500000} linhas (\texttt{chunksize}) carregando apenas as colunas do escopo --- a
-mesma estratégia de leitura em \emph{chunks} da Fase 2, para não estourar a memória. Cada
-bloco passa pelo filtro de validade e pelas transformações, e ao final consolidamos duas
-bases em \texttt{outputs/dados\_preparados/}.
+A preparação foi feita no script \texttt{etl.py}, que lê o CSV em blocos (\emph{chunks}) de
+\num{500000} linhas, carregando só as colunas do escopo, como na Fase 2. O primeiro passo
+foi isolar os candidatos válidos: dos \textbf{\num{3933955}} registros, removemos
+\textbf{\num{1255691} (31,92\%)} que faltaram ou foram eliminados em alguma prova, restando
+\textbf{\num{2678264} (68,08\%)}. Esse filtro é de presença, então não separamos os zeros
+de redação por motivo (\texttt{TP\_STATUS\_REDACAO}), como comentamos nas Limitações.
 
-\textbf{Limpeza e filtro de validade.} O primeiro passo foi separar quem realmente fez a
-prova. Aplicando o filtro de presença sobre as quatro provas objetivas
-(\texttt{TP\_PRESENCA\_*} igual a 0, faltou, ou 2, eliminado), dos \textbf{\num{3933955}}
-registros brutos descartamos \textbf{\num{1255691} (31,92\%)} candidatos, restando
-\textbf{\num{2678264} válidos (68,08\%)}. Na prática, esse filtro também eliminou todas as
-notas nulas: na base final \emph{não há} valores faltantes em nenhuma das cinco notas.
-Cabe uma ressalva honesta: o filtro é apenas de presença; \textbf{não} chegamos a separar,
-por motivo, as redações com nota zero (\texttt{TP\_STATUS\_REDACAO}), que era um item
-previsto no planejamento da Fase 2. Assim, permanecem na base cerca de \num{93149}
-candidatos (3,5\%) presentes que zeraram a redação, cuja \texttt{media\_geral} inclui esse
-zero --- uma limitação assumida (ver §\ref{sec:limitacoes}).
+Sobre a base válida criamos as variáveis planejadas na Fase 2: \texttt{renda\_media} (ponto
+médio da faixa de renda \texttt{Q006}), \texttt{renda\_per\_capita} (renda dividida por
+\texttt{Q005}, o número de pessoas na casa), \texttt{esc\_pai} e \texttt{esc\_mae}
+(escolaridade dos pais em escala 0--6, com ``Não sei'' como ausente), \texttt{tem\_internet},
+\texttt{tipo\_escola} (pública/privada) e a \texttt{media\_geral}, além das cinco notas por
+área.
 
-\textbf{Criação de variáveis (engenharia de \emph{features}).} Sobre a base válida geramos:
+O resultado é um arquivo Parquet (\texttt{candidatos\_validos\_fase3.parquet}) com 14 colunas
+--- bem mais enxuto que o CSV original, de 76 colunas e 1,69~GB --- ocupando cerca de
+\textbf{112~MB}. Uma segunda saída, \texttt{taxa\_abstencao\_renda.csv}, guarda a abstenção
+por faixa de renda, calculada sobre a base completa (antes do filtro), já que ali a ausência
+é o dado de interesse. Usamos apenas a base do ENEM, sem integrar outras fontes. As
+ferramentas foram Python (pandas, numpy e pyarrow), com matplotlib e seaborn para as figuras
+e Streamlit e Plotly para o dashboard; o relatório foi escrito em LaTeX.
 
-\begin{enumerate}[leftmargin=1.8em]
-  \item \texttt{renda\_media}: cada faixa de \texttt{Q006} (A--Q) convertida no ponto médio
-        salarial da faixa.
-  \item \texttt{renda\_per\_capita}: \texttt{renda\_media} dividida por \texttt{Q005}
-        (pessoas na residência), estimando o poder aquisitivo real.
-  \item \texttt{esc\_pai} e \texttt{esc\_mae}: \texttt{Q001}/\texttt{Q002} (A--G) mapeadas
-        para escala ordinal 0--6, com ``H -- Não sei'' tratado como ausente (o que gera
-        9,3\% de nulos em \texttt{esc\_pai} e 2,9\% em \texttt{esc\_mae}).
-  \item \texttt{tem\_internet} (\texttt{Q025}), \texttt{tipo\_escola} (\texttt{TP\_ESCOLA}:
-        pública/privada; ``Não respondeu'' vira ausente) e \texttt{media\_geral} (média das
-        cinco notas). As cinco notas por área também foram preservadas.
-\end{enumerate}
-
-\textbf{Ferramentas utilizadas.} O projeto foi feito inteiramente em \textbf{Python 3.13}:
-\texttt{pandas} e \texttt{numpy} (processamento), \texttt{pyarrow} (Parquet),
-\texttt{matplotlib}/\texttt{seaborn} (figuras do relatório) e \texttt{Streamlit} +
-\texttt{Plotly} (dashboard interativo). O relatório foi escrito em LaTeX (XeLaTeX). Não
-utilizamos Power BI nem Tableau; optamos por um dashboard em código para manter tudo
-reprodutível no mesmo repositório.
-
-\textbf{Dataset final e melhorias em relação ao original.} A saída principal é
-\texttt{candidatos\_validos\_fase3.parquet}, com \textbf{14 colunas} e \num{2678264} linhas.
-Em relação ao CSV original (76 colunas, 1,69~GB, Latin-1), a base preparada é bem mais
-enxuta: escopo focado nas variáveis da pergunta, tipos otimizados e formato \textbf{Parquet}
-(colunar e comprimido), ocupando cerca de \textbf{112~MB} em memória e abrindo quase
-instantaneamente. A segunda saída, \texttt{taxa\_abstencao\_renda.csv}, guarda o agregado
-de abstenção por faixa de renda, calculado sobre a base completa (antes do filtro), porque
-ali a ausência \emph{é} o dado de interesse. Vale registrar que usamos uma \textbf{fonte
-única} (ENEM 2023); não houve integração de outras bases.
-
-\textbf{Visualizações e dashboard.} Os resultados são explorados em um dashboard Streamlit
-com KPIs no topo e \textbf{filtros globais} (estado, faixa de renda, internet, tipo de
-escola) que recortam todas as abas de uma vez. São oito abas: Mapa de Desempenho,
-Correlação, Taxa de Abstenção, Escolaridade dos Pais, Exclusão Digital, Renda \emph{per
-capita}, Pública × Privada e Notas por Área. As Figuras~\ref{fig:dash1} e~\ref{fig:dash2}
-mostram capturas de tela reais do painel.
+O painel (Figura~\ref{fig:dash1}) tem indicadores no topo, filtros de estado, renda, internet
+e tipo de escola, e oito abas de visualização. Os gráficos usam amostragem e pré-agregação
+para rodar de forma leve sobre os 2,68 milhões de registros.
 
 \begin{figure}[H]
 \centering
 \includegraphics[width=\textwidth]{dash_overview.png}
-\caption{Visão geral do dashboard: filtros, KPIs e o mapa de desempenho por estado.}
+\caption{Visão geral do dashboard: filtros, indicadores e o mapa de desempenho por estado.}
 \label{fig:dash1}
-\end{figure}
-
-\begin{figure}[H]
-\centering
-\includegraphics[width=\textwidth]{dash_correlacao.png}
-\caption{Aba de Correlação do dashboard, com a matriz de Pearson entre os indicadores.}
-\label{fig:dash2}
 \end{figure}
 
 \section{Discussão dos resultados}
 
-Com a base limpa, voltamos à pergunta de pesquisa e quantificamos a relação entre os
-indicadores socioeconômicos e o desempenho. As correlações de Pearson (Tabela~\ref{tab:corr})
-confirmam o que a EDA da Fase 2 sugeria: uma relação \textbf{positiva e moderada} em todas
-as áreas.
+Com a base pronta, quantificamos a relação entre os indicadores e o desempenho. As
+correlações de Pearson (Tabela~\ref{tab:corr}) confirmam o que a Fase 2 já indicava: uma
+relação \textbf{positiva e moderada} em todas as áreas.
 
 \begin{table}[H]
 \centering
@@ -360,28 +310,17 @@ Redação              & 0,265 & 0,245 & 0,266 & 0,268 \\
 \end{tabular}
 \end{table}
 
-\textbf{Quantificação da relação.} A média geral tem correlação \textbf{0,40} com a renda
-média, \textbf{0,38} com a renda \emph{per capita}, \textbf{0,37} com a escolaridade do pai
-e \textbf{0,35} com a da mãe. São valores moderados, mas consistentes; além disso, renda e
-escolaridade dos pais aparecem fortemente correlacionadas entre si (0,90 entre renda média
-e \emph{per capita}; 0,61 entre escolaridade do pai e da mãe), o que indica um mesmo eixo de
-vantagem socioeconômica, e não fatores independentes.
+A média geral tem correlação de 0,40 com a renda, 0,37 com a escolaridade do pai e 0,35 com
+a da mãe. Renda e escolaridade dos pais também são bem correlacionadas entre si, ou seja,
+apontam para um mesmo eixo de vantagem socioeconômica. O efeito da renda não é igual em
+todas as provas (Figura~\ref{fig:area}): é mais forte em Matemática (0,40) e mais fraco na
+Redação (0,27).
 
-\textbf{Sensibilidade por área.} O efeito da renda não é uniforme entre as provas
-(Figura~\ref{fig:area}): a \textbf{Matemática} é a área mais sensível à renda (0,40) e a
-\textbf{Redação} a menos sensível (0,27), embora todas cresçam da faixa A para a Q. Uma
-leitura possível é que disciplinas mais dependentes de trajetória escolar contínua
-amplificam a vantagem socioeconômica, enquanto a redação, mais ligada a repertório geral,
-dilui um pouco esse efeito.
-
-\textbf{Tipo de escola como controle.} Mesmo \emph{dentro} de uma mesma faixa de renda, os
-candidatos de \textbf{escola privada superam os de escola pública em todas as faixas}
-(Figura~\ref{fig:escola3}) --- na faixa A a diferença chega a cerca de 90 pontos. Isso
-sugere um efeito próprio do tipo de escola, somado à renda. Ressalva importante: entre os
-candidatos válidos, apenas \textbf{39,2\%} informaram a \texttt{TP\_ESCOLA} (os demais
-marcaram ``Não respondeu''); considerando toda a base bruta, o índice de resposta é ainda
-menor (35,6\%). Por isso, tratamos essa comparação como recorte complementar, não como
-amostra principal.
+Usando o tipo de escola como grupo de controle, os candidatos de escola privada superam os
+de escola pública em todas as faixas de renda (Figura~\ref{fig:escola3}) --- na faixa A a
+diferença chega a cerca de 90 pontos. Isso indica um efeito próprio da escola, somado ao da
+renda. Vale a ressalva de que só 39,2\% dos candidatos válidos informaram o tipo de escola
+(35,6\% na base bruta), então usamos esse recorte como complementar.
 
 \begin{figure}[H]
 \centering
@@ -399,73 +338,52 @@ amostra principal.
 \end{minipage}
 \end{figure}
 
-\textbf{Abstenção.} A taxa de abstenção é maior nas faixas de renda mais baixas: cai de
-cerca de \textbf{42\%} na faixa A para a casa dos \textbf{16--18\%} nas faixas mais altas
-(com uma leve alta na faixa Q, então não é estritamente monotônica). A abstenção geral é de
-31,9\%. É um resultado importante porque mostra que a desigualdade aparece antes mesmo da
-nota --- na própria chance de comparecer à prova.
-
-\textbf{Relação com políticas públicas.} O gradiente socioeconômico observado é coerente
-com o debate sobre desigualdade educacional no Brasil e ajuda a justificar políticas de
-ação afirmativa e de acesso ao ensino superior (como cotas, ProUni e FIES), além de
-reforçar a importância de ampliar o acesso à internet e a permanência escolar --- fatores
-que aparecem associados a notas mais altas nos nossos cruzamentos.
+Por fim, a abstenção é maior nas faixas de renda mais baixas: cai de cerca de 42\% na faixa A
+para a casa dos 16--18\% nas mais altas (com uma leve alta na faixa Q). É um resultado
+importante, porque mostra que a desigualdade aparece antes mesmo da nota, na própria chance
+de comparecer à prova. Esse gradiente é coerente com o debate sobre desigualdade educacional
+no Brasil e ajuda a justificar políticas de acesso ao ensino superior, como cotas, ProUni e
+FIES.
 
 \section{Limitações e desafios}
 \label{sec:limitacoes}
 
 \begin{itemize}[leftmargin=1.6em]
-  \item \textbf{Correlação não é causalidade:} os coeficientes indicam associação, não
-        efeito causal isolado de cada fator.
-  \item \textbf{Renda aproximada:} usamos o ponto médio de cada faixa de \texttt{Q006}; as
-        faixas A e Q são abertas e a renda \emph{per capita} da faixa A fica em zero.
-  \item \textbf{Tipo de escola:} 60,8\% dos válidos não informaram \texttt{TP\_ESCOLA},
-        limitando a comparação pública × privada.
-  \item \textbf{Escolaridade do pai:} ``H -- Não sei'' (9,3\%) foi removido, assimetria em
-        relação à da mãe (2,9\%) que pode enviesar levemente a leitura.
-  \item \textbf{Redação:} não separamos os zeros de redação por motivo
-        (\texttt{TP\_STATUS\_REDACAO}); candidatos presentes que zeraram permanecem na base.
-  \item \textbf{Escopo analítico:} a análise é descritiva e correlacional; não construímos
-        um modelo preditivo nem integramos outras bases.
+  \item Correlação não é causalidade: os coeficientes indicam associação, não efeito causal.
+  \item A renda foi aproximada pelo ponto médio de cada faixa; a faixa A fica com renda
+        \emph{per capita} zero.
+  \item 60,8\% dos válidos não informaram o tipo de escola, o que limita a comparação
+        pública × privada.
+  \item ``Não sei'' na escolaridade do pai (9,3\%) foi tratado como ausente, uma assimetria
+        em relação à mãe (2,9\%).
+  \item Não separamos os zeros de redação por motivo (\texttt{TP\_STATUS\_REDACAO}), então
+        quem estava presente mas zerou continua na base.
+  \item A análise é descritiva e correlacional; não construímos modelo preditivo nem
+        integramos outras bases.
 \end{itemize}
 
 \section{Conclusões}
 
-Os dados \textbf{confirmam a hipótese da pergunta de pesquisa}: renda familiar e escolaridade
-dos pais têm relação positiva e moderada com o desempenho no ENEM 2023. O efeito é maior em
-Matemática e menor na Redação e não desaparece ao controlar pelo tipo de escola --- pelo
-contrário, escola privada e renda alta se somam. Junto à maior abstenção entre os mais
-pobres, fica claro que a desigualdade socioeconômica se manifesta em duas frentes: no acesso
-à prova e na nota de quem comparece. Isso sustenta a relevância de políticas voltadas a
-famílias de baixa renda, coerente com o propósito extensionista do projeto.
+Os dados confirmam a hipótese da pergunta de pesquisa: renda familiar e escolaridade dos pais
+têm relação positiva e moderada com o desempenho no ENEM 2023. O efeito é maior em Matemática
+e menor na Redação e não some quando controlamos pelo tipo de escola --- escola privada e
+renda alta se somam. Com a maior abstenção entre os mais pobres, a desigualdade
+socioeconômica aparece em duas frentes: no acesso à prova e na nota de quem comparece, o que
+reforça a relevância de políticas voltadas a famílias de baixa renda.
 
-Como \textbf{caminhos de continuidade}, o trabalho pode evoluir para: (i) um modelo
-preditivo/explicativo (por exemplo, regressão) que isole o peso de cada fator; (ii) o
-tratamento dedicado dos zeros de redação por \texttt{TP\_STATUS\_REDACAO}; (iii) a
-integração com outras bases (Censo Escolar, INSE, indicadores municipais) para enriquecer o
-contexto; e (iv) a comparação entre anos, quando houver base com chave de ligação novamente.
+Como continuidade, o trabalho pode evoluir para um modelo preditivo que isole o peso de cada
+fator, tratar os zeros de redação por motivo e integrar outras bases (como o Censo Escolar)
+para enriquecer o contexto.
 
 \section{Referências}
 
 \begin{itemize}[leftmargin=1.6em]
-  \item INEP --- Instituto Nacional de Estudos e Pesquisas Educacionais Anísio Teixeira.
-        \emph{Microdados do ENEM 2023}. Brasília: INEP, 2024. Disponível em:
+  \item INEP. \emph{Microdados do ENEM 2023}. Brasília: INEP, 2024. Disponível em:
         \url{https://www.gov.br/inep/pt-br/acesso-a-informacao/dados-abertos/microdados/enem}.
         Acesso em: jun. 2026.
   \item INEP. \emph{Dicionário de Variáveis dos Microdados do ENEM 2023}. Brasília: INEP,
         2024.
-  \item Ferramentas: bibliotecas de código aberto \texttt{pandas}, \texttt{numpy},
-        \texttt{pyarrow}, \texttt{matplotlib}, \texttt{seaborn}, \texttt{Streamlit} e
-        \texttt{Plotly} (documentação oficial de cada projeto).
 \end{itemize}
-
-\medskip
-\noindent\emph{Reprodutibilidade: todo o código está em repositório aberto no GitHub,
-organizado em \texttt{fase2-compreensao/} (EDA), \texttt{fase3-preparacao/} (ETL, dashboard
-e geração de figuras) e \texttt{relatorio/} (este documento). As instruções de execução
-estão no \texttt{README.md} e as dependências, com versões fixadas, em
-\texttt{requirements.txt}. Os microdados (\textasciitilde1,7~GB) não são versionados e devem
-ser baixados do INEP.}
 
 \newpage
 \setcounter{section}{0}
@@ -476,63 +394,47 @@ ser baixados do INEP.}
 \fasehead{Relatórios Individuais de Participação --- Fase 3}
 
 \noindent\textbf{Identificação.} Projeto Extensionista --- Análise dos Microdados do ENEM
-2023. Grupo: Bernardo Silva Alves, Guilherme Bohm e Lucas Matos. Fase do relatório: 3
-(Preparação, Análise e Resultados).
-
-\bigskip
-{\large\bfseries Lucas Matos}\par\smallskip
-\textbf{Contribuição Pessoal.} Mantivemos o esquema das fases anteriores: ficamos em
-chamada o tempo todo, dividindo a tela e decidindo cada passo juntos. Nesta etapa peguei
-mais a parte de pôr o pipeline de preparação de pé --- transformar o backlog que tínhamos
-escrito na Fase 2 em código que rodasse de fato sobre o arquivo inteiro, em blocos, sem
-travar a memória.
-
-\textbf{Reflexão sobre o Trabalho em Grupo.} Ajudei bastante na construção do
-\texttt{etl.py} e na escolha do Parquet como formato de saída, que foi o que deixou o
-dashboard leve. Também trabalhei com o time na performance das visualizações: discutimos
-juntos onde valia amostrar e onde valia pré-agregar para os gráficos não pesarem sobre os
-2,68 milhões de linhas. Foi um indo e voltando até a coisa ficar redonda.
-
-\textbf{Autoavaliação.} Foi a fase mais densa das três, porque envolveu código, análise e
-escrita ao mesmo tempo, mas fluiu bem por termos feito tudo lado a lado. Acho que contribuí
-de forma equilibrada, ajudando tanto na parte técnica quanto na consolidação do relatório
-final, e fechamos dentro do prazo.\\
-\textbf{* Nota de Autoavaliação: 5 / 5}
+2023. Grupo: Bernardo Silva Alves, Guilherme Bohm e Lucas Matos. Fase do relatório: 3.
 
 \bigskip
 {\large\bfseries Bernardo Silva Alves}\par\smallskip
 \textbf{Contribuição Pessoal.} Participei de todas as discussões em call pelo Discord e
-fiquei responsável, em especial, pela escrita do relatório final --- amarrando as três
-fases em um documento só e cuidando da parte de resultados e conclusão.
+fiquei responsável, pela parte da escrita do relatório final.
 
-\textbf{Reflexão sobre o Trabalho em Grupo.} Como na Fase 2 eu já tinha discutido bastante
-o uso das ausências como informação (e não como dado a descartar), nesta fase puxei a
-discussão de como apresentar a abstenção no dashboard sem misturá-la com a base de
-candidatos válidos. Também ajudei a decidir quais visualizações entrariam e quais ficariam
-de fora, para o painel responder à pergunta de pesquisa sem virar uma coleção de gráficos
-soltos.
+\textbf{Reflexão sobre o Trabalho em Grupo.} Nesta fase ajudei a decidir quais visualizações
+entrariam e quais ficariam de fora, para o painel responder à pergunta de pesquisa sem virar
+uma coleção de gráficos soltos.
 
-\textbf{Autoavaliação.} Sinto que contribuí bem tanto na escrita quanto nas decisões sobre
-o que mostrar, e acompanhei de perto todo o desenvolvimento. Por isso considero minha nota
-de participação 5/5.\\
-\textbf{* Nota de Autoavaliação: 5 / 5}
+\textbf{Autoavaliação.} Sinto que contribuí bem tanto na escrita quanto nas decisões sobre o
+que mostrar, e acompanhei de perto todo o desenvolvimento.\\
+\textbf{Nota de Autoavaliação: 5 / 5}
+
+\bigskip
+{\large\bfseries Lucas Matos}\par\smallskip
+\textbf{Contribuição Pessoal.} Mantivemos o esquema das fases anteriores, ficamos em chamada
+o tempo todo, dividindo a tela e decidindo cada passo juntos. Nesta etapa foquei em fazer
+transformações que havíamos escrito na Fase 2.
+
+\textbf{Reflexão sobre o Trabalho em Grupo.} Ajudei bastante na construção do \texttt{etl.py}
+e na escolha do Parquet como formato de saída, que foi o que deixou o dashboard leve.
+
+\textbf{Autoavaliação.} Foi a fase mais densa das três, porque envolveu código, análise e
+escrita ao mesmo tempo. Acho que contribuí de forma boa, ajudando tanto na parte técnica
+quanto na consolidação do relatório final.\\
+\textbf{Nota de Autoavaliação: 5 / 5}
 
 \bigskip
 {\large\bfseries Guilherme Bohm}\par\smallskip
-\textbf{Contribuição Pessoal.} Fizemos o trabalho todo juntos na call, mas me envolvi
-principalmente nas discussões técnicas sobre as análises da Fase 3 --- quais cruzamentos
-fazer, como quantificar a relação por meio das correlações e como interpretar cada
-resultado.
+\textbf{Contribuição Pessoal.} Fizemos o trabalho todo juntos em call, mas me envolvi
+principalmente nas discussões técnicas sobre as análises da Fase 3, em como quantificar a
+relação por meio das correlações e como interpretar cada resultado.
 
-\textbf{Reflexão sobre o Trabalho em Grupo.} Trouxe questionamentos sobre a leitura dos
-números, como o fato de a Matemática ser a área mais sensível à renda e a Redação a menos,
-e ajudei a transformar isso em texto no relatório. Também participei da revisão das figuras
-geradas para o documento, conferindo se cada uma estava de fato sustentando o que a gente
-escrevia.
+\textbf{Reflexão sobre o Trabalho em Grupo.} Participei da revisão das figuras geradas para o
+documento, conferindo se cada uma estava de fato sustentando o que a gente escrevia.
 
 \textbf{Autoavaliação.} Acho que o grupo todo trabalhou bem e de forma colaborativa, e
-contribuí com apontamentos relevantes sobre a interpretação dos resultados e com a revisão
-do material final, acompanhando todo o desenvolvimento.\\
-\textbf{* Nota de Autoavaliação: 5 / 5}
+contribuí com apontamentos relevantes sobre a interpretação dos resultados e com a revisão do
+material final, acompanhando todo o desenvolvimento.\\
+\textbf{Nota de Autoavaliação: 5 / 5}
 
 \end{document}
